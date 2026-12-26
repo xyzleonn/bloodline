@@ -204,10 +204,9 @@ h2 { font: calc(16px * var(--ui-scale))/1.3 OpenCond, monospace; text-transform:
   font: calc(20px * var(--ui-scale))/1 Anton, sans-serif;
   letter-spacing: .06em;
 }
-.brand svg.pixel-drop {
+.brand svg.logo-mark {
   width: 22px;
-  height: 22px;
-  image-rendering: pixelated;
+  height: 26px;
 }
 .pixel-drop-lg {
   width: 112px;

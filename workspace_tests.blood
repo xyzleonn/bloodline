@@ -359,7 +359,7 @@ test "Blood asset generators produce valid animated SVGs and write assets" {
     assert hero.contains("prefers-reduced-motion: reduce")
     assert asset_architecture_svg().contains("BLOOD CORE")
     assert asset_streaming_svg().contains("OPTIMIZED")
-    assert asset_pixel_drop_svg().contains("shape-rendering=\"crispEdges\"")
+    assert asset_logo_svg().contains("linearGradient")
     provide { std.sys.Host } {
         assert regenerate_assets(".")
     }

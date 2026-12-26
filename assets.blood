@@ -1,37 +1,87 @@
 namespace workbench
 
-priv fn asset_pixel_drop_rects(ox: u64, oy: u64, cell: u64) -> str {
-    let out = ""
-    let px = [
-        [7u64, 1u64, 2u64, 2u64], [6u64, 3u64, 4u64, 2u64], [7u64, 3u64, 1u64, 2u64],
-        [5u64, 5u64, 6u64, 2u64], [5u64, 5u64, 1u64, 2u64], [4u64, 7u64, 8u64, 2u64],
-        [5u64, 7u64, 1u64, 2u64], [10u64, 7u64, 2u64, 2u64], [3u64, 9u64, 10u64, 3u64],
-        [4u64, 9u64, 1u64, 2u64], [11u64, 9u64, 2u64, 3u64], [10u64, 11u64, 1u64, 1u64],
-        [4u64, 12u64, 8u64, 2u64], [9u64, 12u64, 3u64, 2u64], [6u64, 14u64, 4u64, 1u64]
-    ]
-    let fills = [
-        "#ff4057", "#dc1f3a", "#ff4057",
-        "#dc1f3a", "#ff4057", "#dc1f3a",
-        "#f2f0eb", "#8f1226", "#dc1f3a",
-        "#f2f0eb", "#8f1226", "#8f1226",
-        "#dc1f3a", "#8f1226", "#8f1226"
-    ]
-    for i in 0..px.len() {
-        let x = ox + px[i][0] * cell
-        let y = oy + px[i][1] * cell
-        let w = px[i][2] * cell
-        let h = px[i][3] * cell
-        let c = fills[i]
-        out.push("  <rect x=\"$x\" y=\"$y\" width=\"$w\" height=\"$h\" fill=\"$c\"/>\n")
+// The mark: one vessel that curls into a drop. Each piece is a cubic curve on a 512 square
+// (four points), then its radius at both ends.
+priv fn asset_logo_pieces() -> Vec<Vec<u64>> {
+    let a: Vec<u64> = [262, 52, 212, 138, 112, 230, 112, 328, 3, 27]
+    let b: Vec<u64> = [112, 328, 112, 416, 178, 462, 258, 462, 27, 33]
+    let c: Vec<u64> = [258, 462, 340, 462, 404, 408, 404, 330, 33, 29]
+    let d: Vec<u64> = [404, 330, 404, 252, 342, 176, 284, 136, 29, 7]
+    let e: Vec<u64> = [284, 136, 266, 200, 198, 256, 198, 324, 7, 19]
+    let f: Vec<u64> = [198, 324, 198, 366, 228, 392, 262, 392, 19, 17]
+    let g: Vec<u64> = [262, 392, 298, 392, 322, 368, 322, 338, 17, 11]
+    [a, b, c, d, e, f, g]
+}
+
+priv fn asset_root(n: f32) -> f32 {
+    if n <= 0.0 { return 0.0 }
+    let guess = if n > 1.0 { n } else { 1.0 }
+    for _ in 0..24u64 { guess = (guess + n / guess) * 0.5 }
+    guess
+}
+
+priv fn asset_coord(n: f32) -> u64 {
+    std.f32.round(std.num.max(0.0, n)).to_u64()
+}
+
+/// The outline of one piece: down its left side and back up its right.
+priv fn asset_logo_piece(p: Vec<u64>) -> str {
+    let left = ""
+    let right: Vec<str> = []
+    for j in 0..25u64 {
+        let t = j.to_f32() / 24.0
+        let u = 1.0 - t
+        let x = u * u * u * p[0].to_f32() + 3.0 * u * u * t * p[2].to_f32() + 3.0 * u * t * t * p[4].to_f32() + t * t * t * p[6].to_f32()
+        let y = u * u * u * p[1].to_f32() + 3.0 * u * u * t * p[3].to_f32() + 3.0 * u * t * t * p[5].to_f32() + t * t * t * p[7].to_f32()
+        let dx = 3.0 * u * u * (p[2].to_f32() - p[0].to_f32()) + 6.0 * u * t * (p[4].to_f32() - p[2].to_f32()) + 3.0 * t * t * (p[6].to_f32() - p[4].to_f32())
+        let dy = 3.0 * u * u * (p[3].to_f32() - p[1].to_f32()) + 6.0 * u * t * (p[5].to_f32() - p[3].to_f32()) + 3.0 * t * t * (p[7].to_f32() - p[5].to_f32())
+        let long = std.num.max(asset_root(dx * dx + dy * dy), 0.001)
+        let r = p[8].to_f32() + (p[9].to_f32() - p[8].to_f32()) * t
+        let nx = 0.0 - dy / long * r
+        let ny = dx / long * r
+        left.push("${if j == 0 { "M" } else { "L" }}${asset_coord(x + nx)} ${asset_coord(y + ny)}")
+        right.push("L${asset_coord(x - nx)} ${asset_coord(y - ny)}")
     }
+    for j in 0..right.len() {
+        left.push(right[right.len() - 1 - j])
+    }
+    left.push("Z")
+    "<path d=\"$left\"/>"
+}
+
+/// The mark without a background. `id` names its gradient, unique within a page.
+priv fn asset_logo_mark(id: str) -> str {
+    let out = "<defs><linearGradient id=\"$id\" gradientUnits=\"userSpaceOnUse\" x1=\"130\" y1=\"90\" x2=\"400\" y2=\"480\"><stop offset=\"0\" stop-color=\"#ff5468\"/><stop offset=\"0.45\" stop-color=\"#dc1f3a\"/><stop offset=\"1\" stop-color=\"#85101f\"/></linearGradient></defs><g fill=\"url(#$id)\">"
+    let pieces = asset_logo_pieces()
+    for i in 0..pieces.len() {
+        out.push(asset_logo_piece(pieces[i]))
+        out.push("<circle cx=\"${pieces[i][6]}\" cy=\"${pieces[i][7]}\" r=\"${pieces[i][9]}\"/>")
+    }
+    out.push("<circle cx=\"262\" cy=\"52\" r=\"3\"/></g><path fill=\"none\" stroke=\"#ffd5da\" stroke-width=\"9\" stroke-linecap=\"round\" opacity=\"0.85\" d=\"M128 344C132 388 156 420 192 438\"/>")
     move out
 }
 
-priv fn asset_pixel_drop_svg() -> str {
-    let out = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\" shape-rendering=\"crispEdges\">\n"
-    out.push("  <rect width=\"16\" height=\"16\" fill=\"#0a0a0a\"/>\n")
-    out.push(asset_pixel_drop_rects(0, 0, 1))
-    out.push("</svg>\n")
+priv fn asset_logo_svg() -> str {
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 512 512\">\n<rect width=\"512\" height=\"512\" rx=\"112\" fill=\"#0e0d0c\"/>${asset_logo_mark("mark")}\n</svg>\n"
+}
+
+/// The name in round strokes, so that it looks the same everywhere.
+priv fn asset_word(x: u64, y: u64, color: str) -> str {
+    let b = "M0 0V66H28C50 66 50 32 28 32H0M0 0H26C44 0 44 32 26 32"
+    let l = "M0 0V66H40"
+    let o = "M22 0C-7 0 -7 66 22 66C51 66 51 0 22 0Z"
+    let d = "M0 0V66H16C52 66 52 0 16 0Z"
+    let i = "M0 0V66"
+    let n = "M0 66V0L44 66V0"
+    let e = "M42 0H0V66H42M0 32H34"
+    let letters: Vec<str> = [b, l.clone(), o.clone(), o, d, l, i, n, e]
+    // Each letter starts where its own width needs it to.
+    let starts: Vec<u64> = [0, 63, 125, 191, 257, 319, 381, 403, 469]
+    let out = "<g fill=\"none\" stroke=\"$color\" stroke-width=\"11\" stroke-linecap=\"round\" stroke-linejoin=\"round\">"
+    for k in 0..letters.len() {
+        out.push("<path transform=\"translate(${x + starts[k]} $y)\" d=\"${letters[k]}\"/>")
+    }
+    out.push("</g>")
     move out
 }
 
@@ -42,7 +92,7 @@ priv fn asset_hero_svg() -> str {
         from_val: 100, to_val: 260, duration_ms: 2800
     }, false)
     let dur = pulse_curve.spec.duration_ms
-    let drop_pixels = asset_pixel_drop_rects(128, 108, 6)
+    let mark = asset_logo_mark("hero-mark")
     let out = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 280\" width=\"960\" height=\"280\" role=\"img\" aria-label=\"BLOODLINE — Blood-generated animated banner\">\n"
     out.push("  <style>\n")
     out.push("    @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }\n")
@@ -71,18 +121,14 @@ priv fn asset_hero_svg() -> str {
     out.push("  <line x1=\"0\" y1=\"40\" x2=\"960\" y2=\"40\" stroke=\"#292725\"/>\n")
     out.push("  <circle class=\"reticle\" cx=\"176\" cy=\"156\" r=\"72\" fill=\"none\" stroke=\"#524d47\" stroke-dasharray=\"4 5\"/>\n")
     out.push("  <circle cx=\"176\" cy=\"156\" r=\"56\" fill=\"none\" stroke=\"#dc1f3a\" opacity=\"0.55\"/>\n")
-    out.push("  <g shape-rendering=\"crispEdges\">\n")
-    out.push(drop_pixels)
-    out.push("  </g>\n")
-    out.push("  <circle class=\"ping\" cx=\"176\" cy=\"174\" r=\"9\" fill=\"none\" stroke=\"#ff4057\" stroke-width=\"1.2\"/>\n")
-    out.push("  <circle cx=\"176\" cy=\"174\" r=\"9\" fill=\"none\" stroke=\"#ff4057\" stroke-width=\"1.4\"/>\n")
-    out.push("  <circle cx=\"176\" cy=\"174\" r=\"2.5\" fill=\"#ff4057\"/>\n")
+    out.push("  <g transform=\"translate(98 76) scale(0.3)\">$mark</g>\n")
+    out.push("  <circle class=\"ping\" cx=\"177\" cy=\"92\" r=\"6\" fill=\"none\" stroke=\"#ff4057\" stroke-width=\"1.2\"/>\n")
     out.push("  <polyline points=\"236,120 264,96 312,96\" fill=\"none\" stroke=\"#a2a2a2\"/><circle cx=\"236\" cy=\"120\" r=\"2.2\" fill=\"#f2f0eb\"/>\n")
-    out.push("  <text x=\"320\" y=\"100\" font-family=\"ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace\" font-size=\"11\" fill=\"#a2a2a2\">desktop ide · blood + webkitgtk · pixel-crisp</text>\n")
-    out.push("  <text x=\"318\" y=\"168\" font-family=\"Impact, 'Arial Narrow', 'Franklin Gothic Heavy', sans-serif\" font-size=\"76\" letter-spacing=\"5\" fill=\"#f2f0eb\">BLOODLINE</text>\n")
+    out.push("  <text x=\"320\" y=\"100\" font-family=\"ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace\" font-size=\"11\" fill=\"#a2a2a2\">desktop ide · blood + webkitgtk · sharp</text>\n")
+    out.push("  ${asset_word(328, 116, "#4a1520")}${asset_word(324, 112, "#f2f0eb")}\n")
     out.push("  <g font-family=\"ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace\" font-size=\"14\">\n")
-    out.push("    <text class=\"arrow\" x=\"320\" y=\"204\" fill=\"#dc1f3a\">▸</text>\n")
-    out.push("    <text x=\"336\" y=\"204\" fill=\"#d8d5cf\">codex · claude code · antigravity · gemini · opencode · api</text>\n")
+    out.push("    <text class=\"arrow\" x=\"320\" y=\"210\" fill=\"#dc1f3a\">▸</text>\n")
+    out.push("    <text x=\"336\" y=\"210\" fill=\"#d8d5cf\">codex · claude code · antigravity · gemini · opencode · api</text>\n")
     out.push("  </g>\n")
     out.push("  <g font-family=\"ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace\" font-size=\"11\" fill=\"#6f6b66\">\n")
     out.push("    <text x=\"32\" y=\"246\">linux · native gtk3 · blood motion engine · worktrees &amp; checkpoints</text>\n")
@@ -337,7 +383,7 @@ priv fn regenerate_assets(root: str) -> bool needs { std.sys.Fs } {
     let assets_dir = std.path.join(root, "assets")
     try {
         std.sys.Fs.make_dir_all(assets_dir)?
-        std.sys.write_text(std.path.join(root, "blood-workspace.svg"), asset_pixel_drop_svg())?
+        std.sys.write_text(std.path.join(root, "blood-workspace.svg"), asset_logo_svg())?
         std.sys.write_text(std.path.join(assets_dir, "hero.svg"), asset_hero_svg())?
         std.sys.write_text(std.path.join(assets_dir, "divider.svg"), asset_divider_svg())?
         std.sys.write_text(std.path.join(assets_dir, "architecture.svg"), asset_architecture_svg())?

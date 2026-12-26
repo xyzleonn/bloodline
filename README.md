@@ -91,7 +91,7 @@ cd bloodline
 ./install.sh
 ```
 
-`./install.sh` builds the release binary (`build/blood-workspace`), installs `~/.local/bin/bloodline`, and registers **`bloodline.desktop`** in your app launcher with the pixel-art Blood drop icon.
+`./install.sh` builds the release binary (`build/blood-workspace`), installs `~/.local/bin/bloodline`, and registers **`bloodline.desktop`** in your app launcher with the Blood drop icon.
 
 ```sh
 bloodline
